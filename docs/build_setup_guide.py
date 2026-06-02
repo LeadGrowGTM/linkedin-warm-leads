@@ -548,6 +548,40 @@ def build():
         "You will see it before any credits are spent.",
         styles))
 
+    # ---- SECTION 3.5: Two Ways to Run This ----
+    story.append(Paragraph("Two Ways to Run This", styles["h2"]))
+    story.append(Paragraph(
+        "Same Apify-led engine, two operating modes. Pick the one that fits how you work. "
+        "Both pull from the same source: the people already engaging your competitors in public.",
+        styles["body"]
+    ))
+    story.append(Paragraph("<b>Path A - Human-led.</b>", styles["body"]))
+    story.append(Paragraph(
+        "You drive. Load up the competitor and influencer profiles you care about, then chain the "
+        "steps yourself: harvest the engagers, score them against your ICP, enrich the emails, push "
+        "to your sequencer. Full control, run it whenever you want. This is the 4-Step Manual Play "
+        "in Section 5.",
+        styles["body"]
+    ))
+    story.append(Paragraph("<b>Path B - Claude Code, on a weekly cadence.</b>", styles["body"]))
+    story.append(Paragraph(
+        "Hands off. The repo ships a Claude Code command at <b>.claude/commands/weekly-sweep.md</b>. "
+        "Drop your target profiles into <b>targets.txt</b>, one per line, then run the command once a "
+        "week. Claude works the whole list, skips anyone you have already seen, and hands you a fresh "
+        "ranked CSV of new engagers every cycle.",
+        styles["body"]
+    ))
+    story.append(code_block("CLAUDE CODE", [
+        "/weekly-sweep        # reads targets.txt, runs the pipeline per profile, dedupes",
+    ], styles))
+    story.append(callout(
+        "Either is good",
+        "Path A if you want to learn the motion and stay close to the data. "
+        "Path B once you trust it and want it running without you. "
+        "Most people start with A and graduate to B.",
+        styles,
+    ))
+
     # ---- SECTION 4: Running from Claude Code ----
     story.append(Paragraph("Running It from Claude Code", styles["h2"]))
     story.append(Paragraph(
@@ -723,15 +757,16 @@ def build():
     ))
 
     story.append(tool_row(
-        "Method 1: Followers via Following.co",
-        "following.co",
-        "Export the full follower list for any LinkedIn profile. "
-        "Useful when you want audience breadth rather than post-specific engagement. "
-        "Combine with the ICP scoring in this repo to rank by fit.",
+        "Method 1: Followers via followingg.co (no-code)",
+        "followingg.co",
+        "The no-code on-ramp. Export the full follower list for any LinkedIn profile without "
+        "touching the terminal. Useful when you want audience breadth rather than post-specific "
+        "engagement, or when you just want a list to feed in fast. Run the export, then drop the "
+        "CSV into the ICP scoring in this repo to rank it by fit.",
         styles,
     ))
     story.append(tool_row(
-        "Method 3: Job-Posting Tech Stack via Clay",
+        "Method 2: Job-Posting Tech Stack via Clay",
         "clay.com",
         "Pull active job postings for target companies and extract the tech stack from "
         "the requirements section. A company hiring a Salesforce admin is not the same buyer "

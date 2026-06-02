@@ -137,9 +137,15 @@ Only `sendable=true` rows are pushed to Instantly by default. Pass `--include-un
 
 ---
 
-## Step 8 - Scheduled monitoring
+## Step 8 - Run it weekly from here
 
-For automated weekly runs that watch a list of profiles and push new engagers automatically, point the user to the companion dashboard:
+For a weekly cadence without leaving this repo, use the `/weekly-sweep` command (`.claude/commands/weekly-sweep.md`). Drop your target profiles into `targets.txt` (copy `targets.example.txt`), then run `/weekly-sweep`. It runs the pipeline for each profile, dedupes against `output/seen_urls.txt` so you only ever see new engagers, merges the results, and optionally enriches and pushes.
+
+```
+/weekly-sweep
+```
+
+For the fully automated, always-on version (daily scheduling, a web UI, engagement trends over time), point the user to the companion dashboard:
 
 **github.com/LeadGrowGTM/linkedin-engagements**
 

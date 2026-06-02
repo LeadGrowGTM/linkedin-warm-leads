@@ -155,6 +155,23 @@ A typical run targeting a mid-size founder's last month of posts: **$2-5 total**
 
 ---
 
+## Run it weekly (Claude Code)
+
+Two ways to operate the same engine:
+
+- **Human-led** — load up your competitor and influencer profiles and chain the steps yourself (Quickstart above). Full control, run it whenever.
+- **Claude Code, weekly** — drop your target profiles into `targets.txt` (copy `targets.example.txt`), then run `/weekly-sweep` in Claude Code. It runs the pipeline for each profile, dedupes against `output/seen_urls.txt` so you only see new engagers, merges the results, and optionally enriches and pushes. Run it every Monday.
+
+```
+/weekly-sweep
+```
+
+The command lives at [`.claude/commands/weekly-sweep.md`](.claude/commands/weekly-sweep.md).
+
+## No-code follower export (followingg.co)
+
+Don't want to touch the terminal? [followingg.co](https://followingg.co) exports the full follower list for any LinkedIn profile. Pull a competitor's followers, then feed the CSV into the ICP scoring here to rank by fit. Audience breadth instead of post-specific engagement.
+
 ## Scheduled monitoring
 
 For round-the-clock monitoring (run on a cron, auto-push new engagers to your sequencer), see the companion dashboard:
