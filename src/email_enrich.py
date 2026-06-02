@@ -1,11 +1,13 @@
 """Email enrichment via LeadMagic.
 
-For each row in the input CSV:
-  1. Calls LeadMagic email-finder (POST /v1/people/email-finder) using
-     first_name + last_name + company_name (LeadMagic resolves the domain
-     from company name; a domain column is also accepted and takes priority).
-  2. Calls LeadMagic email-validation (POST /v1/people/email-validation) on
-     the found email.
+For each row in the input CSV, resolution order:
+  1. If a LinkedIn profile URL is present, call LeadMagic email-finder
+     (POST /v1/people/email-finder) with just {"profile_url": <url>}.
+     Response field: "email".  email_provider = "leadmagic-profile".
+  2. If step 1 yields no email AND a company/domain is available, fall back
+     to name + company/domain lookup via the same endpoint.
+     email_provider = "leadmagic-company".
+  3. Validate the found email via POST /v1/people/email-validation.
 
 Appends columns to every row (preserving all originals):
   email, email_status, sendable, email_provider
@@ -36,9 +38,10 @@ except (AttributeError, ValueError):
     pass
 
 BASE_URL = "https://api.leadmagic.io"
-PROVIDER = "leadmagic"
+PROVIDER_PROFILE = "leadmagic-profile"
+PROVIDER_COMPANY = "leadmagic-company"
 SENDABLE_STATUSES = {"valid"}
-SLEEP_BETWEEN = 0.3  # seconds — polite rate limiting (LM allows 3k/min)
+SLEEP_BETWEEN = 0.3  # seconds - polite rate limiting (LM allows 3k/min)
 
 
 def load_key() -> str:
@@ -78,7 +81,13 @@ def _post(url: str, payload: dict, headers: dict) -> dict:
     return {"error": "retries_exhausted"}
 
 
-def find_email(first: str, last: str, company: str, domain: str, headers: dict) -> dict:
+def find_email_by_profile(linkedin_url: str, headers: dict) -> dict:
+    """Call LeadMagic email-finder with only a LinkedIn profile URL."""
+    return _post(f"{BASE_URL}/v1/people/email-finder", {"profile_url": linkedin_url}, headers)
+
+
+def find_email_by_company(first: str, last: str, company: str, domain: str, headers: dict) -> dict:
+    """Call LeadMagic email-finder with name + company/domain."""
     payload: dict = {"first_name": first, "last_name": last}
     if domain:
         payload["domain"] = domain
@@ -105,6 +114,9 @@ def main() -> None:
                     help="Column with company name (default: company_guess)")
     ap.add_argument("--domain-col", default="",
                     help="Optional column with known domain (skips company-name lookup)")
+    ap.add_argument("--linkedin-col", default="linkedin_url",
+                    help="Column with LinkedIn profile URL (default: linkedin_url); "
+                         "tried first before name+company fallback")
     args = ap.parse_args()
 
     key = load_key()
@@ -131,31 +143,56 @@ def main() -> None:
         name = row.get(args.name_col, "").strip()
         company = row.get(args.company_col, "").strip()
         domain = row.get(args.domain_col, "").strip() if args.domain_col else ""
+        linkedin_url = row.get(args.linkedin_col, "").strip() if args.linkedin_col else ""
 
-        if not name or (not company and not domain):
-            print(f"  [{i}/{total}] skip — missing name or company")
+        has_linkedin = bool(linkedin_url)
+        has_company = bool(company or domain)
+
+        if not has_linkedin and (not name or not has_company):
+            print(f"  [{i}/{total}] skip - missing linkedin and (name or company)")
             row.update({"email": "", "email_status": "skipped", "sendable": "false",
-                        "email_provider": PROVIDER})
+                        "email_provider": ""})
             enriched.append(row)
             continue
 
-        first, last = split_name(name)
-        print(f"  [{i}/{total}] {name} @ {domain or company} ...", end=" ", flush=True)
+        first, last = split_name(name) if name else ("", "")
 
-        find_data = find_email(first, last, company, domain, headers)
-        if "error" in find_data:
-            print(f"find error: {find_data['error']}")
-            row.update({"email": "", "email_status": "error", "sendable": "false",
-                        "email_provider": PROVIDER})
-            enriched.append(row)
-            time.sleep(SLEEP_BETWEEN)
-            continue
+        # --- Step (a): try LinkedIn profile URL first ---
+        email = ""
+        provider = ""
+        find_data: dict = {}
 
-        email = find_data.get("email", "")
+        if has_linkedin:
+            print(f"  [{i}/{total}] {name or linkedin_url} [profile] ...", end=" ", flush=True)
+            find_data = find_email_by_profile(linkedin_url, headers)
+            if "error" not in find_data:
+                email = find_data.get("email", "")
+            if email:
+                provider = PROVIDER_PROFILE
+
+        # --- Step (b): fall back to name + company/domain ---
+        if not email and name and has_company:
+            if has_linkedin:
+                print(f"no email, trying company ...", end=" ", flush=True)
+            else:
+                print(f"  [{i}/{total}] {name} @ {domain or company} [company] ...", end=" ", flush=True)
+            find_data = find_email_by_company(first, last, company, domain, headers)
+            if "error" not in find_data:
+                email = find_data.get("email", "")
+            if email:
+                provider = PROVIDER_COMPANY
+
+        # Handle find errors / not found
         if not email:
-            print("not found")
-            row.update({"email": "", "email_status": "not_found", "sendable": "false",
-                        "email_provider": PROVIDER})
+            err = find_data.get("error", "")
+            if err:
+                print(f"find error: {err}")
+                row.update({"email": "", "email_status": "error", "sendable": "false",
+                            "email_provider": provider or ""})
+            else:
+                print("not found")
+                row.update({"email": "", "email_status": "not_found", "sendable": "false",
+                            "email_provider": provider or ""})
             enriched.append(row)
             time.sleep(SLEEP_BETWEEN)
             continue
@@ -166,9 +203,9 @@ def main() -> None:
         if is_sendable:
             n_sendable += 1
 
-        print(f"found ({status})")
+        print(f"found ({status}) [{provider}]")
         row.update({"email": email, "email_status": status,
-                    "sendable": str(is_sendable).lower(), "email_provider": PROVIDER})
+                    "sendable": str(is_sendable).lower(), "email_provider": provider})
         enriched.append(row)
         time.sleep(SLEEP_BETWEEN)
 
